@@ -71,7 +71,8 @@ o	💬 Chat with identical real-time features and timestamps.
 
 
 🗄️ Database Design with Supabase
-![supabase-schema-vumfuqddzetxelenzorl](https://github.com/user-attachments/assets/65be267d-19f3-4fe1-95c4-b1f62af8f986)
+![supabase-schema-vumfuqddzetxelenzorl](https://github.com/user-attachments/assets/65be267d-19f3-4fe1-95c4-b1f62af8f986) 
+https://github.com/user-attachments/assets/65be267d-19f3-4fe1-95c4-b1f62af8f986
 ### 📊 Database Tables – Key Columns & Relations
 
 | `users`   | `id` (PK), `email`, `password_hash`, `role` (ENUM), `university_id`, `created_at`       |
