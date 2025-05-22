@@ -1,0 +1,356 @@
+Advanced Web Programming
+Course	Project	– Spring 2025
+Dr.	Amjad	AbuHassan
+Tasks Management System (SPA)
+
+students :
+hiba abu snuber 
+mohammed najeh 
+loay swan
+
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+👋 The Task Management System
+The Task Management System is a web-based application that facilitates the organization, tracking, and management of tasks and projects. It is designed to enhance productivity and collaboration among its users—students and administrators—by providing real-time updates, powerful filtering, and a responsive dark-themed interface.
+
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+✨ Core Features
+
+1.	Two User Roles
+o	🧑‍💼 Administrator: Full control over projects, tasks, statistics, and global chat.
+o	🎓 Student: View and manage only assigned projects/tasks and participate in the chat.
+
+2.	Authentication & Session
+o	🔐 Sign Up / Sign In with email/password.
+o	✅ Stay Signed In via HTTP-only JWT cookie for persistent sessions.
+
+3.	Single-Page Application
+o	⚡ Client-side routing with Next.js App Router for lightning-fast page transitions.
+
+4.	Dark Theme
+o	🌙 System-aware, toggleable dark mode for low-light usability.
+
+5.	Administrator Dashboard
+o	📊 Dynamic Statistics: Live counts of tasks by status, project completion rates, and student engagement charts.
+
+o	📁 Project Management:
+	➕ Create new projects.
+	🔍 Search by name/description.
+	🔄 Sort by status.
+	📋 Click a project card to view detailed info and its related tasks.
+
+o	✅ Task Management:
+	Sort by Task ID, Status, Due Date, or Project.
+	➕ Add new tasks with assignment, deadlines, and status selection.
+
+o	💬 Global Chat:
+	Broadcast messages to all users.
+	“Time ago” timestamps (e.g., “5m ago,” “2h ago”).
+
+
+6.	Student Interface
+o	📈 Personal Statistics reflecting their own tasks’ progress.
+o	🔍 Search & Sort projects and tasks, scoped to their assignments.
+o	💬 Chat with identical real-time features and timestamps.
+
+
+
+
+
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+
+🗄️ Database Design with Supabase
+![supabase-schema-vumfuqddzetxelenzorl](https://github.com/user-attachments/assets/65be267d-19f3-4fe1-95c4-b1f62af8f986)
+### 📊 Database Tables – Key Columns & Relations
+
+| `users`   | `id` (PK), `email`, `password_hash`, `role` (ENUM), `university_id`, `created_at`       |
+| `projects`| `id` (PK), `name`, `description`, `status` (ENUM), `created_at`                         |
+| `tasks`   | `id` (PK), `title`, `due_date`, `status` (ENUM), `assignee_id` → `users.id`, `project_id` → `projects.id` |
+| `messages`| `id` (PK), `content`, `sender_id` → `users.id`, `created_at`                            |
+
+
+Why Supabase?
+•	✅ Managed PostgreSQL with row-level security
+•	🔄 Real-time subscriptions out of the box
+•	🔒 Built-in Auth with JWT support
+•	⚙️ Instant REST & GraphQL API generators
+
+
+
+
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+---
+
+## GraphQL Schema & Resolvers
+
+### 1. Schema (`typeDefs`)
+
+We define our data shapes and how clients can ask for them:
+
+```graphql
+# A user of the system (student or admin)
+type User {
+  id: Int!              # Unique identifier
+  username: String!     # Login name
+  role: String!         # “student” or “admin”
+  university_id: String # For students only
+  last_seen: String!    # ISO timestamp of last activity
+}
+
+# Task categories (e.g. “Research”, “Design”)
+type Category {
+  id: Int!
+  name: String!
+}
+
+# A project with its metadata and assigned students
+type Project {
+  id: Int!
+  title: String!
+  description: String
+  category: Category
+  start_date: String!
+  end_date: String!
+  status: String!       # e.g. “Pending”, “In Progress”, “Completed”
+  progress: Int!        # 0–100%
+  created_at: String!
+  updated_at: String!
+  students: [User!]!    # All users on this project
+}
+
+# A single task within a project
+type Task {
+  id: Int!
+  project: Project!     # Parent project
+  name: String!
+  description: String
+  student: User         # Who it’s assigned to
+  status: String!
+  due_date: String!
+  created_at: String!
+  updated_at: String!
+}
+
+# Chat models
+type ConversationUser {
+  id: Int!
+  username: String!
+  role: String!
+  last_seen: String!
+}
+
+type Conversation {
+  id: Int!
+  other_user: ConversationUser!
+  last_message: String!
+  last_message_time: String!
+  unread_count: Int!
+}
+
+type Message {
+  id: Int!
+  conversation_id: Int!
+  sender: User!
+  receiver: User!
+  content: String!
+  read: Boolean!
+  created_at: String!
+}
+
+# Queries to read data
+type Query {
+  projects(status: String, projectId: Int): [Project!]!
+  project(id: Int!): Project
+  categories: [Category!]!
+  students: [User!]!
+  admins: [User!]!
+  allUsers: [User!]!
+  tasks(status: String, projectId: Int): [Task!]!
+  task(id: Int!): Task
+  conversations: [Conversation!]!
+  messages(conversationId: Int!): [Message!]!
+  unreadMessageCount: Int!
+}
+
+# Mutations to create or change data
+type Mutation {
+  createProject(...): Project!
+  updateProject(...): Project!
+  deleteProject(id: Int!): Boolean!
+  createTask(...): Task!
+  updateTask(...): Task!
+  deleteTask(id: Int!): Boolean!
+  sendMessage(receiver_id: Int!, content: String!): Message!
+  markMessagesAsRead(conversation_id: Int!): Boolean!
+}
+```
+
+**Why GraphQL?**
+
+* One single endpoint for everything.
+* Clients pick exactly the fields they need—no over‑fetching.
+* Strongly typed: catches mistakes early.
+
+---
+
+### 2. Resolvers
+
+These functions sit behind each Query and Mutation, talk to Supabase, and enforce our rules:
+
+* **Query Resolvers**
+
+  * **projects / tasks**
+
+    * Build a Supabase query, apply filters (`status`, `projectId`), return the list.
+  * **project / task**
+
+    * Fetch a single record by `id`.
+  * **categories / students / admins / allUsers**
+
+    * Simple selects, with `eq` or `neq` filters for roles.
+  * **conversations**
+
+    * Calls a Postgres RPC to get each chat’s last message and unread count.
+  * **messages**
+
+    * Verifies the user is part of the conversation, then returns ordered messages.
+  * **unreadMessageCount**
+
+    * Counts how many messages are unread for the current user.
+
+* **Field Resolver**
+
+  * **Project.students**
+
+    * Uses the `project_students` join table to list all users on a project.
+
+* **Mutation Resolvers**
+
+  * **createProject / updateProject**
+
+    1. Check `context.user.role === "admin"`.
+    2. Insert or update the `projects` table.
+    3. Manage the many‑to‑many `project_students` links.
+  * **deleteProject**
+
+    * Admin‑only delete.
+  * **createTask / updateTask / deleteTask**
+
+    * Same admin check, then insert/update/delete in `tasks`.
+  * **sendMessage**
+
+    1. Call an RPC to get or create the conversation.
+    2. Insert the new `messages` row.
+  * **markMessagesAsRead**
+
+    * Mark all unread messages in a conversation as read for the current user.
+
+* **Helper: `graphqlRequest`**
+
+  * A small wrapper around `fetch("/api/graphql")` that handles JSON payloads, timeouts, and uniform error handling.
+
+---
+### 🧱 Technology Stack
+
+| Layer       | Technology                              |
+|-------------|------------------------------------------|
+| Front end   | Next.js (App Router) + React            |
+| Styles      | Tailwind CSS                            |
+| API         | GraphQL (`@graphql-tools/schema`)       |
+| Server      | Next.js API Routes (TypeScript)         |
+| DB          | Supabase (Postgres + Realtime)          |
+| Auth        | Supabase Auth + JWT                     |
+
+
+---
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+---
+
+## Project Structure Overview
+
+```bash
+/
+├── app/                   # Next.js “App Router” pages & layouts
+│   ├── layout.tsx         # Root layout (theme, auth guard, nav)
+│   ├── dashboard/         # Dashboard pages (projects, tasks, chat)
+│   └── api/               # GraphQL endpoint (`/api/graphql.ts`)
+├── components/            # Reusable React UI components
+│   ├── forms/             # Sign‑in, sign‑up, project/task forms
+│   ├── ui/                # Cards, buttons, tables, modals (shadcn/ui)
+│   └── chat/              # Conversation list, message bubbles
+├── lib/                   # Under‑the‑hood utilities
+│   ├── auth.ts            # Supabase auth client & JWT helpers
+│   ├── supabase.ts        # Supabase client setup
+│   └── graphql/           # Schema + resolvers
+│       ├── typeDefs.ts    # GraphQL type definitions
+│       └── resolvers.ts   # Query & Mutation implementations
+├── styles/                # Global styles & Tailwind config
+│   ├── globals.css        # Base styles, CSS variables (dark mode)
+│   └── tailwind.config.js # Tailwind customizations & breakpoints
+├── public/                # Static assets (images, icons, favicon)
+├── middleware.ts          # Next.js middleware (auth redirects)
+├── next.config.js         # Next.js configuration
+├── tsconfig.json          # TypeScript settings
+└── package.json           # Dependencies & scripts
+```
+
+### Directory Responsibilities
+
+* **app/**
+  Houses all page routes and layout components using Next.js’s App Router. The `dashboard/` folder contains our main SPA views (projects list, task board, chat interface).
+
+* **components/**
+  Breaks UI into focused, reusable pieces:
+
+  * `forms/`: handles user input flows (login, signup, create/update tasks & projects).
+  * `ui/`: low‑level building blocks (Buttons, Cards, Tables) styled via Tailwind and shadcn/ui.
+  * `chat/`: conversation list, message list, input box components.
+
+* **lib/**
+  Utility functions and third‑party client setup:
+
+  * `auth.ts`: wraps Supabase Auth and JWT management.
+  * `supabase.ts`: single Supabase client instance for server and client.
+  * `graphql/`: defines your GraphQL schema (typeDefs) and resolver logic connecting to Supabase.
+
+* **styles/**
+  Contains global CSS (with CSS variables for theme toggling) and Tailwind configuration, ensuring consistent spacing, typography, and dark‑mode support.
+
+* **public/**
+  Serves static files (logo, illustrations, favicons) without bundling.
+
+* **middleware.ts**
+  Implements Next.js middleware for route protection (redirects to login if unauthenticated).
+
+* **Configuration files**
+
+  * `next.config.js`: custom Next.js settings (e.g. image domains, environment variables).
+  * `tsconfig.json`: ensures type safety across the codebase.
+  * `package.json`: lists all dependencies (Next.js, React, Apollo, Supabase, Tailwind, etc.) and useful scripts (`dev`, `build`, `start`).
+
+---
+
+
+the Google Drive link to the Demo https://drive.google.com/drive/folders/1vIQXZ_wnqTDeZNPcsex_MQKyOIvvTY01?usp=sharing
